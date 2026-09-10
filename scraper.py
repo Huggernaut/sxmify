@@ -32,8 +32,8 @@ def get_stations():
         
         # Extract number from the div block with text-slate-500
         # The number is usually in a div that is absolute positioned
-        number_div = link.find('div', class_=re.compile(r'absolute.*text-slate-500'))
-        number_text = number_div.text.strip() if number_div else ""
+        number_el = link.find('span', class_=re.compile(r'text-slate-500'))
+        number_text = number_el.text.strip() if number_el else ""
         
         # Extract name from the truncate div
         name_div = link.find('div', class_='truncate')
