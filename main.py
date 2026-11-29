@@ -6,16 +6,15 @@ from spotify_client import get_spotify_client, create_playlist_and_add_tracks
 
 load_dotenv()
 
+# CLI utility to scrape a station and export directly to Spotify
 def main():
     print("--- XM Playlist to Spotify Exporter ---")
     
-    # Scrape
     url = input("Enter XM Playlist URL: ").strip()
     if not url:
         print("URL is required.")
         return
         
-    # Extract station_id
     station_id = "unknown"
     try:
         parts = url.rstrip('/').split('/')
@@ -24,6 +23,7 @@ def main():
     except Exception:
         pass
         
+    # Scrape songs from xmplaylist
     print("Scraping...")
     tracks = scrape_tracks(url)
     track_ids = [t['id'] for t in tracks if 'id' in t]
@@ -34,7 +34,7 @@ def main():
         
     print(f"Found {len(track_ids)} tracks.")
     
-    # Authenticate
+    # Authenticate with Spotify
     client_id = os.environ.get("SPOTIPY_CLIENT_ID")
     client_secret = os.environ.get("SPOTIPY_CLIENT_SECRET")
         
@@ -42,7 +42,6 @@ def main():
         print("Error: SPOTIPY_CLIENT_ID and SPOTIPY_CLIENT_SECRET must be set in .env")
         return
 
-    # Export
     try:
         sp = get_spotify_client(client_id, client_secret)
         playlist_url = create_playlist_and_add_tracks(sp, track_ids, station_id)

@@ -1,23 +1,22 @@
 {
-    "builds": [
+    "rewrites": [
         {
-            "src": "app.py",
-            "use": "@vercel/python"
+            "source": "/(.*)",
+            "destination": "app.py"
         }
     ],
-    "routes": [
-        {
-            "src": "/(.*)",
-            "dest": "app.py"
+    "functions": {
+        "app.py": {
+            "maxDuration": 60
         }
-    ],
+    },
     "crons": [
         {
             "path": "/api/cron/update?stations=unwellmusic,lithium,siriusxmchill",
             "schedule": "0 21 * * *"
         },
         {
-            "path": "/api/cron/update?stations=shade45,altnation,pop2k,siriusxmhits1,factionpunk",
+            "path": "/api/cron/update?stations=shade45,altnation,pop2k,siriusxmhits1",
             "schedule": "30 21 * * *"
         },
         {

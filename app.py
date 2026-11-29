@@ -11,10 +11,10 @@ from google.oauth2.credentials import Credentials
 load_dotenv(override=True)
 os.environ['OAUTHLIB_INSECURE_TRANSPORT'] = '1'
 
+# Helper: drop blacklisted artists/songs
 def filter_blacklisted_tracks(tracks, blacklist_items):
     if not blacklist_items or not tracks:
         return tracks
-    # Filter case-insensitively on artist and title
     return [
         t for t in tracks 
         if not any(
@@ -24,20 +24,18 @@ def filter_blacklisted_tracks(tracks, blacklist_items):
         )
     ]
 
+# Flask app setup
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY")
 if not app.secret_key:
-    # Use a secure random key if not provided (note: sessions will reset on app restart)
     app.secret_key = os.urandom(24)
 app.config['SESSION_COOKIE_NAME'] = 'yt-login-session'
 
-# Configuration
 raw_redirect_uri = os.environ.get("GOOGLE_REDIRECT_URI", "http://localhost:5000/callback")
 if not raw_redirect_uri.startswith("http"):
     GOOGLE_REDIRECT_URI = f"https://{raw_redirect_uri}"
 else:
     GOOGLE_REDIRECT_URI = raw_redirect_uri
-# User must update Dashboard to this URI or use the one they configured.
 
 
 @app.route('/')
@@ -52,6 +50,7 @@ def index():
                            user_display_name=user_display_name,
                            user_image_url=user_image_url)
 
+# Start Google OAuth login flow
 @app.route('/login')
 def login():
     flow = get_google_auth_flow(GOOGLE_REDIRECT_URI)
@@ -70,6 +69,7 @@ def login():
         
     return redirect(auth_url)
 
+# Handle Google OAuth callback and save tokens to session
 @app.route('/callback')
 def callback():
     return_to_review = session.get('return_to_review')
@@ -126,6 +126,7 @@ def callback():
         
     return redirect(url_for('index'))
 
+# Scrape tracklist from xmplaylist.com
 @app.route('/scrape', methods=['POST'])
 def scrape():
     base_url = request.form.get('url')
@@ -150,7 +151,7 @@ def scrape():
     base_url = base_url.rstrip('/')
 
     target_url = base_url
-    scrape_description = "Tracks" # Default
+    scrape_description = "Tracks"
     
     if scrape_type == 'newest':
         target_url = f"{base_url}/newest"
@@ -190,14 +191,13 @@ def scrape():
                            user_image_url=user_image_url)
 
 
+# Review page for selected tracks
 @app.route('/review')
 def show_review():
-    """Display review page using session data (for redirects after login)"""
     last_scrape = session.get('last_scrape')
     if not last_scrape:
         return redirect(url_for('index'))
     
-    # Re-use variables
     base_url = last_scrape.get('url')
     station_name = last_scrape.get('station_name')
     scrape_type = last_scrape.get('scrape_type')
@@ -246,6 +246,7 @@ def show_review():
                             user_image_url=user_image_url)
 
 
+# Export selected songs to YouTube Music
 @app.route('/export', methods=['POST'])
 def export():
     track_ids = request.form.getlist('track_ids')
@@ -256,7 +257,7 @@ def export():
     days = request.form.get('days', None)
     reverse_order = request.form.get('reverse_order')
     cumulative = request.form.get('cumulative') == 'true'
-    platform = request.form.get('platform', 'ytmusic') # Changed default to ytmusic
+    platform = request.form.get('platform', 'ytmusic')
     
     if reverse_order:
          track_ids.reverse()
@@ -290,7 +291,6 @@ def export():
         return finish_export(export_data)
 
 def finish_export(export_data):
-    """Helper to actually create the playlist"""
     track_ids = export_data.get('track_ids')
     track_details = export_data.get('track_details', [])
     station_id = export_data.get('station_id')
@@ -351,6 +351,7 @@ def finish_export(export_data):
         except Exception as e:
             return render_template('index.html', error=f"YouTube Music Error: {e}", stations=get_stations())
 
+# Bulk update interface
 @app.route('/bulk')
 def bulk_select():
     stations = get_stations()
@@ -489,6 +490,7 @@ def logout():
 def show_token():
     return redirect(url_for('index'))
 
+# Vercel daily cron endpoint to auto-sync playlists
 @app.route('/api/cron/update')
 def cron_update():
     auth_header = request.headers.get('Authorization')
@@ -510,15 +512,35 @@ def cron_update():
     blacklist_param = request.args.get('blacklist')
     blacklist_items = [b.strip() for b in blacklist_param.split(',')] if blacklist_param else None
     
-    # Use personal auth for cron if available, fallback to bot account
+    # Load credentials (prefers official Google OAuth if present in env)
     try:
-        if os.environ.get("YTMUSIC_OAUTH_PERSONAL"):
-            yt_client = YouTubeMusicClient(env_var="YTMUSIC_OAUTH_PERSONAL")
-        else:
-            yt_client = YouTubeMusicClient()
-            
-        if not yt_client.yt:
-            return {"error": "Missing YTMUSIC_OAUTH_PERSONAL or YTMUSIC_OAUTH env"}, 500
+        raw_oauth = os.environ.get("YTMUSIC_OAUTH_PERSONAL") or os.environ.get("YTMUSIC_OAUTH")
+        google_creds = None
+        if raw_oauth:
+            try:
+                import json
+                oauth_dict = json.loads(raw_oauth)
+                if oauth_dict.get("refresh_token") or oauth_dict.get("access_token"):
+                    google_creds = {
+                        "token": oauth_dict.get("access_token") or oauth_dict.get("token"),
+                        "refresh_token": oauth_dict.get("refresh_token"),
+                        "token_uri": oauth_dict.get("token_uri", "https://oauth2.googleapis.com/token"),
+                        "client_id": oauth_dict.get("client_id") or oauth_dict.get("clientId"),
+                        "client_secret": oauth_dict.get("client_secret") or oauth_dict.get("clientSecret"),
+                        "scopes": oauth_dict.get("scopes") or ([oauth_dict["scope"]] if "scope" in oauth_dict else None)
+                    }
+            except Exception:
+                pass
+
+        yt_client = None
+        if not google_creds:
+            if os.environ.get("YTMUSIC_OAUTH_PERSONAL"):
+                yt_client = YouTubeMusicClient(env_var="YTMUSIC_OAUTH_PERSONAL")
+            else:
+                yt_client = YouTubeMusicClient()
+                
+            if not yt_client.yt:
+                return {"error": "Missing YTMUSIC_OAUTH_PERSONAL or YTMUSIC_OAUTH env"}, 500
         
         all_stations = get_stations()
         results = []
@@ -529,6 +551,7 @@ def cron_update():
                  resolved_name = None
                  input_lower = input_sid.lower()
                  
+                 # Resolve input string against station ID, number, or title
                  for s in all_stations:
                      s_id = str(s.get('id', '')).lower()
                      s_num = str(s.get('number', '')).lower()
@@ -560,27 +583,34 @@ def cron_update():
                      station_url_suffix = f"/station/{sid}"
                      station_name = next((s['name'] for s in all_stations if s['url'].endswith(station_url_suffix)), sid.replace('-', ' ').title())
                  
-                 yt_track_ids = []
-                 from concurrent.futures import ThreadPoolExecutor
-                 
-                 def search_worker(track):
-                     return yt_client.search_track(track['title'], track['artist'])
+                 if google_creds:
+                     playlist_url = create_playlist_and_add_tracks_google(
+                         google_creds, tracks, sid, 'recent', None, station_name, cumulative=cumulative
+                     )
+                     tracks_count = len(tracks)
+                 else:
+                     yt_track_ids = []
+                     from concurrent.futures import ThreadPoolExecutor
                      
-                 with ThreadPoolExecutor(max_workers=10) as executor:
-                     search_results = executor.map(search_worker, tracks)
-                     for res in search_results:
-                         if res:
-                             yt_track_ids.append(res)
-                 
-                 playlist_url = yt_client.create_playlist_and_add_tracks(
-                     yt_track_ids, sid, 'recent', None, station_name, cumulative=cumulative
-                 )
+                     def search_worker(track):
+                         return yt_client.search_track(track['title'], track['artist'])
+                         
+                     with ThreadPoolExecutor(max_workers=10) as executor:
+                         search_results = executor.map(search_worker, tracks)
+                         for res in search_results:
+                             if res:
+                                 yt_track_ids.append(res)
+                     
+                     playlist_url = yt_client.create_playlist_and_add_tracks(
+                         yt_track_ids, sid, 'recent', None, station_name, cumulative=cumulative
+                     )
+                     tracks_count = len(yt_track_ids)
                  
                  results.append({
                      "success": True, 
                      "station": station_name,
                      "playlist_url": playlist_url, 
-                     "tracks_added": len(yt_track_ids)
+                     "tracks_added": tracks_count
                  })
              except Exception as inner_e:
                  import traceback

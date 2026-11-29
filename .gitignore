@@ -8,6 +8,11 @@ __pycache__/
 test_*.py
 
 headers_auth.json
+oauth.json
+oauth_*.json
+keys.txt
+keys*.txt
+tv api/
 curl.txt
 parse_curl.py
 parse_curl2.py

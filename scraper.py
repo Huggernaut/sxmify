@@ -8,8 +8,8 @@ from urllib.parse import urlparse, parse_qs
 
 
 
+# Fetch and parse all SiriusXM stations from xmplaylist.com/station
 def get_stations():
-    # Scrape the station list from xmplaylist.com/station
     url = "https://xmplaylist.com/station"
     try:
         print(f"Fetching stations from {url}...")
@@ -23,28 +23,21 @@ def get_stations():
     soup = BeautifulSoup(response.text, 'html.parser')
     stations = []
     
-    # Filter valid station links
     links = soup.find_all('a', href=re.compile(r'^/station/[a-zA-Z0-9]+$'))
     
     for link in links:
         href = link.get('href')
         station_id = href.split('/')[-1]
         
-        # Extract number from the div block with text-slate-500
-        # The number is usually in a div that is absolute positioned
         number_el = link.find('span', class_=re.compile(r'text-slate-500'))
         number_text = number_el.text.strip() if number_el else ""
         
-        # Extract name from the truncate div
         name_div = link.find('div', class_='truncate')
         raw_name = name_div.text.strip() if name_div else link.text.strip()
         
-        # If we couldn't find the structure easily, fallback to raw text but we know it's a bit messy
         if not number_text and not name_div:
-            # Fallback to older scraping logic base text
             raw_name = link.text.strip()
 
-        # Simple dedupe based on ID
         if not any(s['id'] == station_id for s in stations):
             stations.append({
                 'raw_name': raw_name,
@@ -59,16 +52,13 @@ def get_stations():
         raw_name = station['raw_name']
         channel_num = station['channel_num']
         
-        # If we successfully parsed the channel_num from the HTML div
         if channel_num.isdigit():
             station['number'] = int(channel_num)
             station['display_name'] = f"{channel_num} - {raw_name}"
         else:
-            # Fallback for weird parsing or non-numbered stations
             station['number'] = 9999
             station['display_name'] = raw_name
             
-        # Clean up keys
         station['name'] = station['display_name']
         if 'raw_name' in station:
             del station['raw_name']
@@ -79,7 +69,6 @@ def get_stations():
 
     filtered_stations.sort(key=lambda x: (x['number'], x['name']))
     
-    # Update name to display name for frontend
     for s in filtered_stations:
         s['name'] = s['display_name']
         
@@ -89,6 +78,7 @@ def get_stations():
 
     return filtered_stations
 
+# Query xmplaylist API for a specific station
 def fetch_from_api(station_id, mode, days=None, limit=60):
     base_api = f"https://xmplaylist.com/api/station/{station_id}"
     
@@ -122,6 +112,7 @@ def fetch_all_results(url, limit, params=None):
         print(f"API Exception: {e}")
         return []
 
+# Paginate recent tracks API endpoint
 def fetch_paged_results(url, target_count):
     all_tracks = []
     next_url = url
@@ -138,7 +129,6 @@ def fetch_paged_results(url, target_count):
             all_tracks.extend(process_api_results(results))
             
             next_url = data.get('next')
-            # Fix next url if it's http
             if next_url and next_url.startswith('http:'):
                 next_url = next_url.replace('http:', 'https:')
                 
@@ -180,10 +170,10 @@ def process_api_results(results):
             continue
     return tracks
 
+# Main scrape entrypoint for a given station URL
 def scrape_tracks(url, limit=60):
     print(f"Scraping {url} with limit {limit}...")
     
-    # Parse URL to determine mode and station
     parsed = urlparse(url)
     path_parts = parsed.path.strip('/').split('/')    
     if len(path_parts) >= 2 and path_parts[0] == 'station':

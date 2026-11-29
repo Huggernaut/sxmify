@@ -5,14 +5,11 @@ from ytmusicapi import YTMusic
 from base_client import BaseStreamingClient
 
 class YouTubeMusicClient(BaseStreamingClient):
+    # Load auth from local file or env var (for Vercel serverless)
     def __init__(self, auth_file="headers_auth.json", env_var="YTMUSIC_OAUTH"):
-        # The auth_file could be either oauth.json or headers_auth.json
-        # Check if file exists, else try to use environment variable
-        
         self.auth_file = auth_file
         
         if os.environ.get(env_var):
-            # Write to a temporary file if it comes from env var (e.g. Vercel)
             import tempfile
             import uuid
             self.auth_file = os.path.join(tempfile.gettempdir(), f"oauth_{uuid.uuid4().hex}.json")
@@ -26,8 +23,8 @@ class YouTubeMusicClient(BaseStreamingClient):
             with open(self.auth_file, "r") as f:
                 auth_data = json.load(f)
                 
-            client_id = auth_data.get("clientId")
-            client_secret = auth_data.get("clientSecret")
+            client_id = auth_data.get("clientId") or auth_data.get("client_id")
+            client_secret = auth_data.get("clientSecret") or auth_data.get("client_secret")
             
             if client_id and client_secret:
                 creds = OAuthCredentials(client_id, client_secret)
@@ -35,13 +32,13 @@ class YouTubeMusicClient(BaseStreamingClient):
             else:
                 self.yt = YTMusic(self.auth_file)
             
-            # YouTube Music blocks search for OAuth clients, so use unauth for search
             self.yt_search = YTMusic()
         except Exception as e:
             print(f"Warning: Failed to initialize YTMusic: {e}")
             self.yt = None
             self.yt_search = None
 
+    # Search for song video ID using unauthenticated client
     def search_track(self, title, artist):
         if not self.yt_search:
             return None
@@ -55,6 +52,7 @@ class YouTubeMusicClient(BaseStreamingClient):
             print(f"Error searching for {query} on YouTube Music: {e}")
         return None
 
+    # Create playlist or append new tracks if cumulative
     def create_playlist_and_add_tracks(self, track_ids, station_id="unknown", scrape_type="recent", days=None, station_name=None, custom_name=None, cumulative=False):
         if not self.yt or not track_ids:
             return None
@@ -92,24 +90,18 @@ class YouTubeMusicClient(BaseStreamingClient):
             
         if existing_playlist_id and cumulative:
             print(f"Found existing playlist '{playlist_name}' and cumulative mode is enabled.")
-            # YTMusic API does not make it easy to deduplicate by ID without fetching all tracks
-            # We will just append the tracks. We could fetch existing and dedupe if we wanted.
             try:
-                # Deduplication logic (optional but good)
                 pl_details = self.yt.get_playlist(existing_playlist_id, limit=None)
                 existing_video_ids = set([t.get('videoId') for t in pl_details.get('tracks', [])])
                 
                 new_track_ids = [tid for tid in track_ids if tid not in existing_video_ids]
                 if new_track_ids:
                     print(f"Adding {len(new_track_ids)} new tracks to YT Music cumulative playlist (at the top)...")
-                    
                     try:
-                        # Change playlist setting to add to top so new songs appear first
                         self.yt.edit_playlist(existing_playlist_id, addToTop=True)
                     except Exception as e:
                         print(f"Warning: Failed to set addToTop on playlist: {e}")
                         
-                    # Reverse the list so the newest tracks stay at the very top if added sequentially by the backend
                     new_track_ids.reverse()
                     self.yt.add_playlist_items(existing_playlist_id, new_track_ids)
                 else:
@@ -122,8 +114,6 @@ class YouTubeMusicClient(BaseStreamingClient):
         else:
             if existing_playlist_id:
                 print(f"Found existing playlist '{playlist_name}'. Updating...")
-                # YTMusic doesn't have a direct 'replace' method, so we delete existing tracks and add new ones,
-                # or delete the playlist and recreate. Recreating is safer/faster.
                 self.yt.delete_playlist(existing_playlist_id)
             
             print(f"Creating new playlist '{playlist_name}'...")
