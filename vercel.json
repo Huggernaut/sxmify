@@ -1,11 +1,6 @@
 {
     "$schema": "https://openapi.vercel.sh/vercel.json",
-    "rewrites": [
-        {
-            "source": "/(.*)",
-            "destination": "app.py"
-        }
-    ],
+    "framework": "flask",
     "functions": {
         "app.py": {
             "maxDuration": 60
@@ -34,7 +29,7 @@
         },
         "test-lithium": {
             "path": "/api/cron/update?stations=lithium",
-            "schedule": "45 4 * * *",
+            "schedule": "0 5 * * *",
             "requestMethod": "GET"
         }
     }

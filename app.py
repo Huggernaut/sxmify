@@ -491,7 +491,7 @@ def show_token():
     return redirect(url_for('index'))
 
 # Vercel daily cron endpoint to auto-sync playlists
-@app.route('/api/cron/update')
+@app.route('/api/cron/update', methods=['GET', 'POST'])
 def cron_update():
     auth_header = request.headers.get('Authorization')
     expected_secret = os.environ.get('CRON_SECRET')
