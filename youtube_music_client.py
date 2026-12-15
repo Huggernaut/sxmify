@@ -126,5 +126,6 @@ class YouTubeMusicClient(BaseStreamingClient):
                     print(f"Unexpected response creating playlist: {playlist_id}")
             except Exception as e:
                 print(f"Error creating YT Music playlist: {e}")
+                raise RuntimeError(f"Error creating YT Music playlist: {e}") from e
                 
         return None

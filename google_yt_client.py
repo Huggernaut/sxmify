@@ -115,7 +115,7 @@ def create_playlist_and_add_tracks_google(credentials_dict, track_details, stati
             existing_playlist_id = response['id']
         except Exception as e:
             print(f"Error creating playlist: {e}")
-            return None
+            raise RuntimeError(f"Error creating playlist: {e}") from e
 
     # Search video IDs in parallel and add to playlist
     video_ids = []

@@ -606,18 +606,26 @@ def cron_update():
                      )
                      tracks_count = len(yt_track_ids)
                  
-                 results.append({
-                     "success": True, 
-                     "station": station_name,
-                     "playlist_url": playlist_url, 
-                     "tracks_added": tracks_count
-                 })
+                 if not playlist_url:
+                     results.append({
+                         "success": False,
+                         "station": station_name,
+                         "error": "Failed to create or update playlist"
+                     })
+                 else:
+                     results.append({
+                         "success": True, 
+                         "station": station_name,
+                         "playlist_url": playlist_url, 
+                         "tracks_added": tracks_count
+                     })
              except Exception as inner_e:
                  import traceback
                  traceback.print_exc()
-                 results.append({"station": input_sid, "error": str(inner_e)})
+                 results.append({"success": False, "station": input_sid, "error": str(inner_e)})
                  
-        return {"results": results}
+        status_code = 200 if any(r.get("success") for r in results) else 500
+        return {"results": results}, status_code
     except Exception as e:
         import traceback
         traceback.print_exc()
