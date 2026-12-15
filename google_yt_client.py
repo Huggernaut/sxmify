@@ -71,19 +71,24 @@ def create_playlist_and_add_tracks_google(credentials_dict, track_details, stati
     
     existing_playlist_id = None
     
-    # Check if a playlist with this name already exists
+    # Find existing playlist (paginate since accounts can have >50 playlists)
     print(f"Searching for existing playlist '{playlist_name}' (Google API)...")
     try:
-        request = youtube.playlists().list(
-            part="snippet",
-            mine=True,
-            maxResults=50
-        )
-        response = request.execute()
-        playlists = response.get('items', [])
-        for pl in playlists:
-            if pl['snippet']['title'] == playlist_name:
-                existing_playlist_id = pl['id']
+        page_token = None
+        while True:
+            request = youtube.playlists().list(
+                part="snippet",
+                mine=True,
+                maxResults=50,
+                pageToken=page_token
+            )
+            response = request.execute()
+            for pl in response.get('items', []):
+                if pl['snippet']['title'] == playlist_name:
+                    existing_playlist_id = pl['id']
+                    break
+            page_token = response.get('nextPageToken')
+            if existing_playlist_id or not page_token:
                 break
     except Exception as e:
         print(f"Error fetching playlists (Google API): {e}")
@@ -117,7 +122,7 @@ def create_playlist_and_add_tracks_google(credentials_dict, track_details, stati
             print(f"Error creating playlist: {e}")
             raise RuntimeError(f"Error creating playlist: {e}") from e
 
-    # Search video IDs in parallel and add to playlist
+    # Search video IDs in parallel
     video_ids = []
     yt = YTMusic()
     
@@ -132,9 +137,40 @@ def create_playlist_and_add_tracks_google(credentials_dict, track_details, stati
             if res:
                 video_ids.append(res)
 
+    # Dedupe and skip tracks already present when updating a cumulative playlist
+    existing_video_ids = set()
+    if cumulative and existing_playlist_id:
+        try:
+            page_token = None
+            while True:
+                pl_resp = youtube.playlistItems().list(
+                    part="snippet",
+                    playlistId=existing_playlist_id,
+                    maxResults=50,
+                    pageToken=page_token
+                ).execute()
+                for item in pl_resp.get('items', []):
+                    vid = item.get('snippet', {}).get('resourceId', {}).get('videoId')
+                    if vid:
+                        existing_video_ids.add(vid)
+                page_token = pl_resp.get('nextPageToken')
+                if not page_token:
+                    break
+        except Exception as e:
+            print(f"Error fetching existing playlist items: {e}")
+
+    seen_ids = set(existing_video_ids)
+    filtered_video_ids = []
+    for vid in video_ids:
+        if vid not in seen_ids:
+            seen_ids.add(vid)
+            filtered_video_ids.append(vid)
+    video_ids = filtered_video_ids
+
     if video_ids:
         print(f"Adding {len(video_ids)} tracks to playlist {existing_playlist_id}...")
-        for i, vid in enumerate(video_ids):
+        inserted_count = 0
+        for vid in video_ids:
             try:
                 body = {
                     "snippet": {
@@ -147,14 +183,17 @@ def create_playlist_and_add_tracks_google(credentials_dict, track_details, stati
                 }
                 
                 if cumulative:
-                    body["snippet"]["position"] = i
+                    body["snippet"]["position"] = inserted_count
                 
                 request = youtube.playlistItems().insert(
                     part="snippet",
                     body=body
                 )
                 request.execute()
+                inserted_count += 1
             except HttpError as e:
                 print(f"Error adding video {vid}: {e}")
+                if getattr(e, 'resp', None) and e.resp.status == 403 and 'quotaExceeded' in str(e):
+                    raise RuntimeError(f"YouTube API daily quota exceeded: {e}") from e
                 
     return f"https://music.youtube.com/playlist?list={existing_playlist_id}"
