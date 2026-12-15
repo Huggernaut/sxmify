@@ -8,12 +8,59 @@ from urllib.parse import urlparse, parse_qs
 
 
 
-# Fetch and parse all SiriusXM stations from xmplaylist.com/station
+USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+
+def _build_station_entry(station_id, raw_name, channel_num):
+    if str(channel_num).isdigit():
+        num = int(channel_num)
+        display_name = f"{num} - {raw_name}"
+    else:
+        num = 9999
+        display_name = raw_name
+
+    return {
+        'id': station_id,
+        'url': f"https://xmplaylist.com/station/{station_id}",
+        'number': num,
+        'display_name': display_name,
+        'name': display_name
+    }
+
+# Fetch and parse all SiriusXM stations from xmplaylist.com
 def get_stations():
+    # Try the JSON station list API first so HTML layout changes don't break names/numbers
+    api_url = "https://xmplaylist.com/api/station"
+    try:
+        stations = []
+        seen_ids = set()
+        next_url = api_url
+        while next_url:
+            resp = requests.get(next_url, headers={'User-Agent': USER_AGENT})
+            if resp.status_code != 200:
+                stations = []
+                break
+            data = resp.json()
+            for item in data.get('results', []):
+                station_id = item.get('deeplink')
+                raw_name = (item.get('name') or '').strip()
+                channel_num = str(item.get('number') or '').strip()
+                if station_id and raw_name and station_id not in seen_ids:
+                    seen_ids.add(station_id)
+                    stations.append(_build_station_entry(station_id, raw_name, channel_num))
+            next_url = data.get('next')
+            if next_url and next_url.startswith('http:'):
+                next_url = next_url.replace('http:', 'https:')
+        if stations:
+            stations.sort(key=lambda x: (x['number'], x['name']))
+            return stations
+    except Exception as e:
+        print(f"Station API fallback triggered: {e}")
+
+    # Fallback to scraping the HTML directory
     url = "https://xmplaylist.com/station"
     try:
         print(f"Fetching stations from {url}...")
-        response = requests.get(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'})
+        response = requests.get(url, headers={'User-Agent': USER_AGENT})
         print(f"Station Fetch Status: {response.status_code}")
         response.raise_for_status()
     except Exception as e:
@@ -21,56 +68,27 @@ def get_stations():
         return []
 
     soup = BeautifulSoup(response.text, 'html.parser')
-    stations = []
+    filtered_stations = []
+    seen_ids = set()
     
     links = soup.find_all('a', href=re.compile(r'^/station/[a-zA-Z0-9]+$'))
     
     for link in links:
         href = link.get('href')
         station_id = href.split('/')[-1]
+        if station_id in seen_ids:
+            continue
+        seen_ids.add(station_id)
         
         number_el = link.find('span', class_=re.compile(r'text-slate-500'))
-        number_text = number_el.text.strip() if number_el else ""
+        number_text = re.sub(r'\D', '', number_el.text) if number_el else ""
         
-        name_div = link.find('div', class_='truncate')
-        raw_name = name_div.text.strip() if name_div else link.text.strip()
-        
-        if not number_text and not name_div:
-            raw_name = link.text.strip()
+        name_el = link.find('span', attrs={'title': True}) or link.find(['div', 'span'], class_=re.compile(r'truncate'))
+        raw_name = (name_el.get('title') or name_el.text).strip() if name_el else link.text.strip()
 
-        if not any(s['id'] == station_id for s in stations):
-            stations.append({
-                'raw_name': raw_name,
-                'channel_num': number_text,
-                'url': f"https://xmplaylist.com{href}",
-                'id': station_id
-            })
-            
-    filtered_stations = []
-
-    for station in stations:
-        raw_name = station['raw_name']
-        channel_num = station['channel_num']
-        
-        if channel_num.isdigit():
-            station['number'] = int(channel_num)
-            station['display_name'] = f"{channel_num} - {raw_name}"
-        else:
-            station['number'] = 9999
-            station['display_name'] = raw_name
-            
-        station['name'] = station['display_name']
-        if 'raw_name' in station:
-            del station['raw_name']
-        if 'channel_num' in station:
-            del station['channel_num']
-            
-        filtered_stations.append(station)
+        filtered_stations.append(_build_station_entry(station_id, raw_name, number_text))
 
     filtered_stations.sort(key=lambda x: (x['number'], x['name']))
-    
-    for s in filtered_stations:
-        s['name'] = s['display_name']
         
     if not filtered_stations:
         print("No stations found after scraping.")
