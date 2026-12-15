@@ -7,9 +7,19 @@
         }
     },
     "schedules": {
-        "daily-batch-1": {
-            "path": "/api/cron/update?stations=unwellmusic,lithium,siriusxmchill",
+        "daily-unwellmusic": {
+            "path": "/api/cron/update?stations=unwellmusic",
             "schedule": "0 21 * * *",
+            "requestMethod": "GET"
+        },
+        "daily-lithium": {
+            "path": "/api/cron/update?stations=lithium",
+            "schedule": "5 21 * * *",
+            "requestMethod": "GET"
+        },
+        "daily-siriusxmchill": {
+            "path": "/api/cron/update?stations=siriusxmchill",
+            "schedule": "10 21 * * *",
             "requestMethod": "GET"
         },
         "daily-margaritaville": {
@@ -17,19 +27,29 @@
             "schedule": "15 21 * * *",
             "requestMethod": "GET"
         },
-        "daily-batch-2": {
-            "path": "/api/cron/update?stations=shade45,altnation,pop2k,siriusxmhits1",
+        "daily-shade45": {
+            "path": "/api/cron/update?stations=shade45",
+            "schedule": "20 21 * * *",
+            "requestMethod": "GET"
+        },
+        "daily-altnation": {
+            "path": "/api/cron/update?stations=altnation",
+            "schedule": "25 21 * * *",
+            "requestMethod": "GET"
+        },
+        "daily-pop2k": {
+            "path": "/api/cron/update?stations=pop2k",
             "schedule": "30 21 * * *",
+            "requestMethod": "GET"
+        },
+        "daily-siriusxmhits1": {
+            "path": "/api/cron/update?stations=siriusxmhits1",
+            "schedule": "35 21 * * *",
             "requestMethod": "GET"
         },
         "daily-greenday": {
             "path": "/api/cron/update?stations=314&cumulative=true&blacklist=Green%20Day",
             "schedule": "45 21 * * *",
-            "requestMethod": "GET"
-        },
-        "test-lithium": {
-            "path": "/api/cron/update?stations=lithium",
-            "schedule": "0 5 * * *",
             "requestMethod": "GET"
         }
     }
