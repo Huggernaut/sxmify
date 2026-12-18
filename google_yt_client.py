@@ -101,6 +101,7 @@ def create_playlist_and_add_tracks_google(credentials_dict, track_details, stati
             print(f"Error deleting playlist: {e}")
         existing_playlist_id = None
         
+    was_existing = bool(existing_playlist_id)
     if not existing_playlist_id:
         print(f"Creating new playlist '{playlist_name}'...")
         try:
@@ -195,5 +196,26 @@ def create_playlist_and_add_tracks_google(credentials_dict, track_details, stati
                 print(f"Error adding video {vid}: {e}")
                 if getattr(e, 'resp', None) and e.resp.status == 403 and 'quotaExceeded' in str(e):
                     raise RuntimeError(f"YouTube API daily quota exceeded: {e}") from e
+
+    # Refresh the playlist description timestamp when updating an existing playlist
+    if was_existing and existing_playlist_id:
+        try:
+            updated_desc = f"Last updated: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+            youtube.playlists().update(
+                part="snippet",
+                body={
+                    "id": existing_playlist_id,
+                    "snippet": {
+                        "title": playlist_name,
+                        "description": updated_desc
+                    }
+                }
+            ).execute()
+        except HttpError as e:
+            print(f"Error updating playlist description: {e}")
+            if getattr(e, 'resp', None) and e.resp.status == 403 and 'quotaExceeded' in str(e):
+                raise RuntimeError(f"YouTube API daily quota exceeded: {e}") from e
+        except Exception as e:
+            print(f"Error updating playlist description: {e}")
                 
     return f"https://music.youtube.com/playlist?list={existing_playlist_id}"
